@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Odyseja: Podróż do Itaki</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cinzel: ['"Cinzel"', 'serif'],
+                        inter: ['"Inter"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts: Cinzel dla klimatu antycznego oraz Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tone.js do muzyki proceduralnej i efektów dźwiękowych -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Stylowe przyciski gry */
+        .game-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 14px 0 rgba(0, 0, 0, 0.25);
+        }
+        .game-btn:active {
+            transform: scale(0.95);
+        }
+        /* Animacja pulsująca dla przycisków startu */
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 15px rgba(217, 119, 6, 0.5); }
+            50% { box-shadow: 0 0 28px rgba(245, 158, 11, 0.85); }
+        }
+        .btn-glow {
+            animation: pulse-glow 2.5s infinite;
+        }
+    </style>
+</head>
+<body class="font-inter bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 h-screen w-screen flex flex-col justify-between">
+
+    <!-- Górny pasek narzędzi (HUD & Ustawienia) -->
+    <header class="w-full z-20 px-4 py-3 flex items-center justify-between bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center space-x-3">
+            <!-- Ikona statku SVG -->
+            <div class="w-9 h-9 rounded-xl bg-amber-600/20 dark:bg-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"></path>
+                    <path d="M4 14l2-7h12l2 7"></path>
+                    <path d="M12 7V3"></path>
+                    <path d="M12 3l4 2-4 2"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-cinzel font-bold text-base sm:text-lg tracking-wide leading-tight text-amber-700 dark:text-amber-400">ODYSEJA</h1>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Podróż do Itaki</p>
+            </div>
+        </div>
+
+        <!-- Statystyki w trakcie gry -->
+        <div id="hudStats" class="flex items-center space-x-4 sm:space-x-6 text-sm font-semibold">
+            <div class="flex items-center space-x-1.5" title="Przebyty dystans">
+                <svg class="w-4 h-4 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                </svg>
+                <span id="scoreDisplay" class="tabular-nums">0 m</span>
+            </div>
+            <div class="flex items-center space-x-1.5" title="Zebrane amfory">
+                <svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 2h8"></path>
+                    <path d="M9 2v2a3 3 0 0 0-3 3v2a6 6 0 0 0 12 0V7a3 3 0 0 0-3-3V2"></path>
+                    <path d="M9 19l-1 3h8l-1-3"></path>
+                </svg>
+                <span id="coinsDisplay" class="tabular-nums">0</span>
+            </div>
+            <div class="flex items-center space-x-1" id="livesDisplay" title="Wytrzymałość statku">
+                <!-- Serca generowane przez JS -->
+            </div>
+        </div>
+
+        <!-- Przyciski sterowania dźwiękiem i motywem -->
+        <div class="flex items-center space-x-2">
+            <!-- Przełącznik muzyki -->
+            <button id="musicToggleBtn" class="game-btn p-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200" title="Włącz/Wyłącz muzykę">
+                <svg id="musicIconOn" class="w-5 h-5 hidden text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+                <svg id="musicIconOff" class="w-5 h-5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                    <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" stroke-width="2"></line>
+                </svg>
+            </button>
+
+            <!-- Przełącznik trybu ciemnego -->
+            <button id="themeToggleBtn" class="game-btn p-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200" title="Tryb jasny/ciemny">
+                <!-- Słońce -->
+                <svg id="sunIcon" class="w-5 h-5 hidden dark:block text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                </svg>
+                <!-- Księżyc -->
+                <svg id="moonIcon" class="w-5 h-5 block dark:hidden text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Główny obszar gry (Canvas + Nakładki) -->
+    <main class="relative flex-1 w-full overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Ekran Startowy -->
+        <div id="startOverlay" class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-slate-950/60 backdrop-blur-sm transition-opacity duration-300">
+            <div class="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 p-6 sm:p-8 text-center shadow-2xl">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 mb-4 shadow-inner">
+                    <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M2 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"></path>
+                        <path d="M4 14l2-7h12l2 7"></path>
+                        <path d="M12 7V3"></path>
+                        <path d="M12 3l4 2-4 2"></path>
+                    </svg>
+                </div>
+                <h2 class="font-cinzel text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-wider mb-2">ODYSEJA</h2>
+                <p class="text-sm text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
+                    Przeprowadź swoją triremę przez burzliwe Morze Egejskie. Omijaj podwodne skały, potwory morskie oraz wiry Charybdy i zbieraj złote amfory, aby powrócić do Itaki!
+                </p>
+
+                <!-- Instrukcja sterowania -->
+                <div class="grid grid-cols-2 gap-3 mb-6 text-xs text-slate-600 dark:text-slate-400">
+                    <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex flex-col items-center">
+                        <span class="font-bold text-slate-800 dark:text-slate-200 mb-1">💻 Komputer</span>
+                        <span>Strzałki ◄ ► lub A / D</span>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex flex-col items-center">
+                        <span class="font-bold text-slate-800 dark:text-slate-200 mb-1">📱 Telefon / Tablet</span>
+                        <span>Przesuwaj palcem po ekranie</span>
+                    </div>
+                </div>
+
+                <button id="startGameBtn" class="game-btn btn-glow w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-cinzel font-bold text-lg tracking-widest uppercase">
+                    Wyrusz w Podróż
+                </button>
+            </div>
+        </div>
+
+        <!-- Ekran Końca Gry -->
+        <div id="gameOverOverlay" class="hidden absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 p-6 sm:p-8 text-center shadow-2xl">
+                <h2 class="font-cinzel text-3xl font-black text-red-600 dark:text-red-400 mb-1">ZATOPIONY!</h2>
+                <p class="text-sm text-slate-600 dark:text-slate-300 mb-6">Gniew Posejdona był tym razem silniejszy...</p>
+
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold">Dystans</p>
+                        <p id="finalScore" class="text-2xl font-bold text-slate-900 dark:text-white tabular-nums mt-1">0 m</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold">Amfory</p>
+                        <p id="finalCoins" class="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-1">0</p>
+                    </div>
+                </div>
+
+                <p class="text-xs text-slate-500 dark:text-slate-400 mb-6">
+                    Najlepszy wynik: <span id="highScoreDisplay" class="font-bold text-slate-800 dark:text-slate-200">0 m</span>
+                </p>
+
+                <button id="restartGameBtn" class="game-btn w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-cinzel font-bold text-lg tracking-widest uppercase">
+                    Spróbuj Ponownie
+                </button>
+            </div>
+        </div>
+
+        <!-- Przyciski dotykowe na dole ekranu (widoczne tylko podczas gry na małych ekranach) -->
+        <div id="touchControls" class="hidden sm:hidden absolute bottom-6 left-0 right-0 px-6 flex justify-between pointer-events-none z-10">
+            <button id="touchLeft" class="pointer-events-auto w-16 h-16 rounded-full bg-white/30 dark:bg-slate-800/50 backdrop-blur-md border border-white/40 dark:border-slate-600/50 flex items-center justify-center text-white active:scale-90 transition-transform shadow-lg">
+                <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <button id="touchRight" class="pointer-events-auto w-16 h-16 rounded-full bg-white/30 dark:bg-slate-800/50 backdrop-blur-md border border-white/40 dark:border-slate-600/50 flex items-center justify-center text-white active:scale-90 transition-transform shadow-lg">
+                <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+        </div>
+    </main>
+
+    <!-- Stopka z informacją o autorze -->
+    <footer class="w-full z-20 px-4 py-2 bg-white/90 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2">
+        <span>Autor gry: <strong class="text-slate-900 dark:text-slate-200">Damian Kita</strong></span>
+        <span class="hidden sm:inline">•</span>
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer" class="text-amber-600 dark:text-amber-400 hover:underline font-medium inline-flex items-center gap-1">
+            https://linktr.ee/kitadamian
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+        </a>
+    </footer>
+
+    <script>
+        /**
+         * Konfiguracja Audio (Tone.js) - Muzyka w tle i efekty dźwiękowe
+         */
+        let isMusicEnabled = false;
+        let isAudioInitialized = false;
+        let bgmLoop = null;
+        let synth = null;
+        let sfxSynth = null;
+
+        // Inicjalizacja Tone.js po interakcji użytkownika
+        async function initAudio() {
+            if (isAudioInitialized) return;
+            try {
+                await Tone.start();
+                
+                // Syntezator do epickiej, antycznej melodii w tle (harfa/lira)
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.05, decay: 0.3, sustain: 0.2, release: 1.5 }
+                }).toDestination();
+                synth.volume.value = -14;
+
+                // Pogłos dla głębi morskiej
+                const reverb = new Tone.Reverb({ decay: 2.5, wet: 0.4 }).toDestination();
+                synth.connect(reverb);
+
+                // Syntezator do efektów dźwiękowych (SFX)
+                sfxSynth = new Tone.Synth({
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.2 }
+                }).toDestination();
+                sfxSynth.volume.value = -8;
+
+                // Skala dorycka (antyczy klimat grecki)
+                const melody = [
+                    "D4", "A4", "F4", "G4", 
+                    "A4", "C5", "A4", "G4", 
+                    "F4", "E4", "D4", "A3",
+                    "D4", "F4", "E4", "C4"
+                ];
+                let step = 0;
+
+                bgmLoop = new Tone.Loop((time) => {
+                    if (isMusicEnabled) {
+                        const note = melody[step % melody.length];
+                        synth.triggerAttackRelease(note, "4n", time);
+                        // Co 4 uderzenie graj niski dźwięk basowy
+                        if (step % 4 === 0) {
+                            synth.triggerAttackRelease(step % 8 === 0 ? "D2" : "A2", "2n", time);
+                        }
+                        step++;
+                    }
+                }, "4n");
+
+                Tone.Transport.bpm.value = 110;
+                isAudioInitialized = true;
+            } catch (err) {
+                console.warn("Błąd inicjalizacji audio:", err);
+            }
+        }
+
+        function playCoinSFX() {
+            if (!isMusicEnabled || !sfxSynth) return;
+            sfxSynth.triggerAttackRelease("A5", "16n");
+            setTimeout(() => sfxSynth.triggerAttackRelease("E6", "16n"), 60);
+        }
+
+        function playHitSFX() {
+            if (!isMusicEnabled || !sfxSynth) return;
+            sfxSynth.triggerAttackRelease("D2", "8n");
+            setTimeout(() => sfxSynth.triggerAttackRelease("A1", "8n"), 80);
+        }
+
+        function playGameOverSFX() {
+            if (!isMusicEnabled || !sfxSynth) return;
+            const notes = ["F3", "E3", "D3", "A2"];
+            notes.forEach((n, i) => {
+                setTimeout(() => sfxSynth.triggerAttackRelease(n, "4n"), i * 180);
+            });
+        }
+
+        // Przełącznik muzyki
+        const musicToggleBtn = document.getElementById('musicToggleBtn');
+        const musicIconOn = document.getElementById('musicIconOn');
+        const musicIconOff = document.getElementById('musicIconOff');
+
+        musicToggleBtn.addEventListener('click', async () => {
+            await initAudio();
+            isMusicEnabled = !isMusicEnabled;
+            if (isMusicEnabled) {
+                musicIconOn.classList.remove('hidden');
+                musicIconOff.classList.add('hidden');
+                if (Tone.Transport.state !== 'started') {
+                    bgmLoop.start(0);
+                    Tone.Transport.start();
+                }
+            } else {
+                musicIconOn.classList.add('hidden');
+                musicIconOff.classList.remove('hidden');
+            }
+        });
+
+        /**
+         * Tryb Ciemny / Jasny
+         */
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        themeToggleBtn.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+        });
+
+        /**
+         * Główna Logika Gry
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Elementy UI
+        const startOverlay = document.getElementById('startOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const startGameBtn = document.getElementById('startGameBtn');
+        const restartGameBtn = document.getElementById('restartGameBtn');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const coinsDisplay = document.getElementById('coinsDisplay');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const finalScore = document.getElementById('finalScore');
+        const finalCoins = document.getElementById('finalCoins');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const touchControls = document.getElementById('touchControls');
+
+        // Stan gry
+        let isGameRunning = false;
+        let animationFrameId = null;
+        let score = 0;
+        let coins = 0;
+        let lives = 3;
+        let speed = 4;
+        let highScore = parseInt(localStorage.getItem('odyseja_highscore')) || 0;
+        highScoreDisplay.textContent = highScore + ' m';
+
+        // Obiekt gracza (Trirema Odyseusza)
+        const player = {
+            x: 0,
+            y: 0,
+            width: 44,
+            height: 68,
+            vx: 0,
+            maxSpeed: 8,
+            angle: 0,
+            invincibleTimer: 0
+        };
+
+        // Przeszkody, skarby i cząsteczki fal
+        let obstacles = [];
+        let collectibles = [];
+        let waves = [];
+        let particles = [];
+        let frameCount = 0;
+
+        // Sterowanie
+        const keys = { left: false, right: false };
+
+        // Dopasowanie rozmiaru Canvas do kontenera
+        function resizeCanvas() {
+            const parent = canvas.parentElement;
+            canvas.width = parent.clientWidth;
+            canvas.height = parent.clientHeight;
+            player.y = canvas.height - 120;
+            if (!isGameRunning) {
+                player.x = canvas.width / 2;
+            } else {
+                player.x = Math.max(player.width, Math.min(canvas.width - player.width, player.x));
+            }
+            initWaves();
+        }
+
+        function initWaves() {
+            waves = [];
+            for (let i = 0; i < 25; i++) {
+                waves.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    length: 20 + Math.random() * 40,
+                    speed: 0.5 + Math.random() * 1.5,
+                    opacity: 0.1 + Math.random() * 0.25
+                });
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Obsługa klawiatury
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        });
+
+        // Obsługa dotyku (przyciski oraz przesuwanie palcem)
+        const touchLeft = document.getElementById('touchLeft');
+        const touchRight = document.getElementById('touchRight');
+
+        touchLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+        touchLeft.addEventListener('touchend', () => { keys.left = false; });
+        touchRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+        touchRight.addEventListener('touchend', () => { keys.right = false; });
+
+        let touchX = null;
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) touchX = e.touches[0].clientX;
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (!isGameRunning || touchX === null) return;
+            const currentX = e.touches[0].clientX;
+            const deltaX = currentX - touchX;
+            player.x += deltaX * 1.3;
+            player.angle = Math.max(-0.35, Math.min(0.35, deltaX * 0.02));
+            touchX = currentX;
+        }, { passive: true });
+        canvas.addEventListener('touchend', () => { touchX = null; });
+
+        // Aktualizacja serc (wytrzymałości)
+        function updateLivesUI() {
+            livesDisplay.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.innerHTML = `<svg class="w-4 h-4 ${i < lives ? 'text-red-500 fill-red-500' : 'text-slate-300 dark:text-slate-700'}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`;
+                livesDisplay.appendChild(heart);
+            }
+        }
+
+        // Rozpoczęcie gry
+        async function startGame() {
+            await initAudio();
+            if (!isMusicEnabled) {
+                isMusicEnabled = true;
+                musicIconOn.classList.remove('hidden');
+                musicIconOff.classList.add('hidden');
+                if (Tone.Transport && Tone.Transport.state !== 'started') {
+                    bgmLoop.start(0);
+                    Tone.Transport.start();
+                }
+            }
+
+            isGameRunning = true;
+            score = 0;
+            coins = 0;
+            lives = 3;
+            speed = 4.2;
+            frameCount = 0;
+            obstacles = [];
+            collectibles = [];
+            particles = [];
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 120;
+            player.vx = 0;
+            player.angle = 0;
+            player.invincibleTimer = 0;
+
+            updateLivesUI();
+            scoreDisplay.textContent = '0 m';
+            coinsDisplay.textContent = '0';
+
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            touchControls.classList.remove('hidden');
+        }
+
+        function endGame() {
+            isGameRunning = false;
+            playGameOverSFX();
+            if (score > highScore) {
+                highScore = Math.floor(score);
+                localStorage.setItem('odyseja_highscore', highScore);
+            }
+            finalScore.textContent = Math.floor(score) + ' m';
+            finalCoins.textContent = coins;
+            highScoreDisplay.textContent = highScore + ' m';
+            gameOverOverlay.classList.remove('hidden');
+            touchControls.classList.add('hidden');
+        }
+
+        startGameBtn.addEventListener('click', startGame);
+        restartGameBtn.addEventListener('click', startGame);
+
+        // Tworzenie cząsteczek wody / rozbłysków
+        function spawnParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    radius: 2 + Math.random() * 4,
+                    life: 1,
+                    color
+                });
+            }
+        }
+
+        // Rysowanie statku Odyseusza (Trirema)
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.angle);
+
+            // Migotanie po otrzymaniu obrażeń
+            if (player.invincibleTimer > 0 && Math.floor(player.invincibleTimer / 6) % 2 === 0) {
+                ctx.globalAlpha = 0.4;
+            }
+
+            // Cień na wodzie
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.ellipse(0, 8, 22, 34, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Wiosła
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 3;
+            const oarOffset = Math.sin(frameCount * 0.25) * 6;
+            for (let i = -18; i <= 18; i += 12) {
+                ctx.beginPath();
+                ctx.moveTo(-14, i);
+                ctx.lineTo(-28, i + oarOffset);
+                ctx.moveTo(14, i);
+                ctx.lineTo(28, i + oarOffset);
+                ctx.stroke();
+            }
+
+            // Kadłub statku
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath();
+            ctx.moveTo(0, -36);
+            ctx.quadraticCurveTo(22, -10, 18, 28);
+            ctx.lineTo(-18, 28);
+            ctx.quadraticCurveTo(-22, -10, 0, -36);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#451a03';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Pokład
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.moveTo(0, -28);
+            ctx.quadraticCurveTo(15, -8, 12, 22);
+            ctx.lineTo(-12, 22);
+            ctx.quadraticCurveTo(-15, -8, 0, -28);
+            ctx.closePath();
+            ctx.fill();
+
+            // Żagiel antyczny (biało-złoty)
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath();
+            ctx.moveTo(-22, -8);
+            ctx.quadraticCurveTo(0, -22, 22, -8);
+            ctx.quadraticCurveTo(0, 2, -22, -8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Maszt
+            ctx.fillStyle = '#451a03';
+            ctx.beginPath();
+            ctx.arc(0, -8, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Rysowanie przeszkód (Skały, Wiry Charybdy)
+        function drawObstacle(obs) {
+            ctx.save();
+            ctx.translate(obs.x, obs.y);
+
+            if (obs.type === 'rock') {
+                // Skała / Rafa
+                ctx.fillStyle = document.documentElement.classList.contains('dark') ? '#334155' : '#475569';
+                ctx.beginPath();
+                ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = document.documentElement.classList.contains('dark') ? '#475569' : '#64748b';
+                ctx.beginPath();
+                ctx.arc(-obs.radius * 0.25, -obs.radius * 0.25, obs.radius * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+                // Piana wokół skały
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, obs.radius + 4 + Math.sin(frameCount * 0.1) * 2, 0, Math.PI * 2);
+                ctx.stroke();
+            } else {
+                // Wir morski (Charybda)
+                ctx.rotate(frameCount * 0.08);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+                ctx.lineWidth = 3;
+                for (let r = obs.radius; r > 6; r -= 9) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r, 0, Math.PI * 1.4);
+                    ctx.stroke();
+                    ctx.rotate(1);
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // Rysowanie skarbów (Złota Amfora)
+        function drawCollectible(col) {
+            ctx.save();
+            ctx.translate(col.x, col.y + Math.sin(frameCount * 0.1 + col.x) * 3);
+            ctx.fillStyle = '#f59e0b';
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 2;
+
+            // Poświata
+            ctx.shadowColor = '#fbbf24';
+            ctx.shadowBlur = 12;
+
+            // Kształt amfory / monety
+            ctx.beginPath();
+            ctx.arc(0, 0, col.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#78350f';
+            ctx.font = 'bold 12px Cinzel';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Ω', 0, 1);
+
+            ctx.restore();
+        }
+
+        // Główna pętla animacji
+        function gameLoop() {
+            const isDark = document.documentElement.classList.contains('dark');
+
+            // Tło morza
+            const seaGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            if (isDark) {
+                seaGradient.addColorStop(0, '#020617');
+                seaGradient.addColorStop(1, '#0c4a6e');
+            } else {
+                seaGradient.addColorStop(0, '#0284c7');
+                seaGradient.addColorStop(1, '#0369a1');
+            }
+            ctx.fillStyle = seaGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Rysowanie animowanych fal
+            ctx.strokeStyle = isDark ? 'rgba(186, 230, 253, 0.12)' : 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 2;
+            waves.forEach(wave => {
+                wave.y += (isGameRunning ? speed * 0.6 : 1) + wave.speed;
+                if (wave.y > canvas.height + 20) {
+                    wave.y = -20;
+                    wave.x = Math.random() * canvas.width;
+                }
+                ctx.beginPath();
+                ctx.moveTo(wave.x, wave.y);
+                ctx.quadraticCurveTo(wave.x + wave.length / 2, wave.y + 6, wave.x + wave.length, wave.y);
+                ctx.stroke();
+            });
+
+            if (isGameRunning) {
+                frameCount++;
+                score += 0.15;
+                speed = Math.min(11, 4.2 + score / 250);
+                scoreDisplay.textContent = Math.floor(score) + ' m';
+
+                // Ruch gracza
+                if (keys.left) {
+                    player.vx = -player.maxSpeed;
+                    player.angle = -0.22;
+                } else if (keys.right) {
+                    player.vx = player.maxSpeed;
+                    player.angle = 0.22;
+                } else {
+                    player.vx *= 0.85;
+                    player.angle *= 0.85;
+                }
+
+                player.x += player.vx;
+                player.x = Math.max(player.width / 2 + 8, Math.min(canvas.width - player.width / 2 - 8, player.x));
+
+                if (player.invincibleTimer > 0) player.invincibleTimer--;
+
+                // Generowanie przeszkód
+                if (frameCount % Math.max(25, Math.floor(65 - speed * 3)) === 0) {
+                    obstacles.push({
+                        x: 30 + Math.random() * (canvas.width - 60),
+                        y: -50,
+                        radius: 20 + Math.random() * 14,
+                        type: Math.random() > 0.3 ? 'rock' : 'whirlpool'
+                    });
+                }
+
+                // Generowanie amfor
+                if (frameCount % 85 === 0) {
+                    collectibles.push({
+                        x: 30 + Math.random() * (canvas.width - 60),
+                        y: -30,
+                        radius: 13
+                    });
+                }
+
+                // Aktualizacja i kolizje przeszkód
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.y += speed;
+                    drawObstacle(obs);
+
+                    const dist = Math.hypot(player.x - obs.x, player.y - obs.y);
+                    if (dist < obs.radius + 18 && player.invincibleTimer <= 0) {
+                        lives--;
+                        updateLivesUI();
+                        player.invincibleTimer = 90;
+                        playHitSFX();
+                        spawnParticles(player.x, player.y, '#ef4444', 18);
+                        obstacles.splice(i, 1);
+
+                        if (lives <= 0) {
+                            endGame();
+                        }
+                        continue;
+                    }
+
+                    if (obs.y > canvas.height + 60) obstacles.splice(i, 1);
+                }
+
+                // Aktualizacja i zbieranie amfor
+                for (let i = collectibles.length - 1; i >= 0; i--) {
+                    const col = collectibles[i];
+                    col.y += speed * 0.9;
+                    drawCollectible(col);
+
+                    const dist = Math.hypot(player.x - col.x, player.y - col.y);
+                    if (dist < col.radius + 22) {
+                        coins++;
+                        score += 10;
+                        coinsDisplay.textContent = coins;
+                        playCoinSFX();
+                        spawnParticles(col.x, col.y, '#fbbf24', 12);
+                        collectibles.splice(i, 1);
+                        continue;
+                    }
+
+                    if (col.y > canvas.height + 40) collectibles.splice(i, 1);
+                }
+
+                // Aktualizacja cząsteczek
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.03;
+                    if (p.life <= 0) {
+                        particles.splice(i, 1);
+                    } else {
+                        ctx.globalAlpha = p.life;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.globalAlpha = 1;
+                    }
+                }
+            }
+
+            drawPlayer();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Start pętli po załadowaniu okna
+        window.onload = () => {
+            resizeCanvas();
+            updateLivesUI();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
